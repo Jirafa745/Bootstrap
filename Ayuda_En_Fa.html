@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Emergencias 360</title>
+
+  <!-- Leaflet CSS y JS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-VuZ3H8K4pG8f3QKLP1Rhv3RzU4wCwDabkY5C+Y3kPoc="
+    crossorigin=""
+  />
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-v9b2YnjkWyl3R7zEBl8bNhbJSYVvZmwYlD+3y2K1Euc="
+    crossorigin=""
+  ></script>
+
+  <style>
+    body {
+      margin: 0;
+      font-family: "Segoe UI", sans-serif;
+      background: #f5f5f5;
+    }
+
+    header {
+      background: #d32f2f;
+      color: white;
+      text-align: center;
+      padding: 12px;
+      font-weight: bold;
+      font-size: 1.3em;
+    }
+
+    #map {
+      height: 75vh;
+      width: 100%;
+    }
+
+    .button-container {
+      display: flex;
+      justify-content: space-around;
+      padding: 15px;
+      background: white;
+      box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.1);
+    }
+
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 15px 25px;
+      font-size: 1em;
+      color: white;
+      cursor: pointer;
+      transition: 0.3s;
+    }
+
+    button:hover {
+      transform: scale(1.05);
+      opacity: 0.9;
+    }
+
+    .salud { background-color: #388e3c; }
+    .bomberos { background-color: #f57c00; }
+    .policia { background-color: #1976d2; }
+
+    #alerta {
+      text-align: center;
+      display: none;
+      background-color: #43a047;
+      color: white;
+      padding: 10px;
+      margin: 10px;
+      border-radius: 8px;
+      animation: aparecer 0.5s;
+    }
+
+    @keyframes aparecer {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+  </style>
+</head>
+
+<body>
+  <header>🚨 Emergencias 360</header>
+
+  <div id="map"></div>
+
+  <div class="button-container">
+    <button class="salud" onclick="enviarEmergencia('Salud')">🚑 Salud</button>
+    <button class="bomberos" onclick="enviarEmergencia('Bomberos')">🚒 Bomberos</button>
+    <button class="policia" onclick="enviarEmergencia('Policía')">🚓 Policía</button>
+  </div>
+
+  <div id="alerta"></div>
+
+  <script>
+    // === Inicializar el mapa ===
+    var map = L.map("map").setView([19.4326, -99.1332], 13);
+
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "© OpenStreetMap"
+    }).addTo(map);
+
+    let userMarker = null;
+    let unidadMarker = null;
+    let userLat, userLon;
+
+    // === Obtener ubicación del usuario ===
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        function (pos) {
+          userLat = pos.coords.latitude;
+          userLon = pos.coords.longitude;
+          map.setView([userLat, userLon], 15);
+
+          userMarker = L.marker([userLat, userLon])
+            .addTo(map)
+            .bindPopup("📍 Tu ubicación actual")
+            .openPopup();
+        },
+        function (error) {
+          alert("No se pudo obtener la ubicación. Usando CDMX por defecto.");
+          userLat = 19.4326;
+          userLon = -99.1332;
+          userMarker = L.marker([userLat, userLon]).addTo(map);
+        }
+      );
+    }
+
+    // === Función para enviar emergencia y simular movimiento ===
+    function enviarEmergencia(tipo) {
+      const alerta = document.getElementById("alerta");
+      alerta.innerText = "🚨 Emergencia de " + tipo + " enviada. Unidad en camino...";
+      alerta.style.display = "block";
+
+      // Crear marcador de la unidad
+      if (unidadMarker) map.removeLayer(unidadMarker);
+      const inicioLat = userLat + (Math.random() * 0.02 - 0.01);
+      const inicioLon = userLon + (Math.random() * 0.02 - 0.01);
+
+      unidadMarker = L.marker([inicioLat, inicioLon], {
+        title: tipo,
+        icon: L.icon({
+          iconUrl:
+            tipo === "Salud"
+              ? "https://cdn-icons-png.flaticon.com/512/2969/2969934.png"
+              : tipo === "Bomberos"
+              ? "https://cdn-icons-png.flaticon.com/512/684/684908.png"
+              : "https://cdn-icons-png.flaticon.com/512/2969/2969897.png",
+          iconSize: [40, 40]
+        })
+      }).addTo(map);
+
+      // Simular movimiento de la unidad hacia el usuario
+      moverUnidad(inicioLat, inicioLon, userLat, userLon);
+    }
+
+    // === Movimiento en tiempo real de la unidad ===
+    function moverUnidad(lat1, lon1, lat2, lon2) {
+      const steps = 100; // cantidad de pasos del movimiento
+      let count = 0;
+
+      const deltaLat = (lat2 - lat1) / steps;
+      const deltaLon = (lon2 - lon1) / steps;
+
+      const intervalo = setInterval(() => {
+        lat1 += deltaLat;
+        lon1 += deltaLon;
+        unidadMarker.setLatLng([lat1, lon1]);
+
+        // Al llegar cerca del destino, detener el movimiento
+        if (Math.abs(lat1 - lat2) < 0.0001 && Math.abs(lon1 - lon2) < 0.0001) {
+          clearInterval(intervalo);
+          unidadMarker.bindPopup("✅ Unidad ha llegado al destino").openPopup();
+          document.getElementById("alerta").innerText = "✅ Emergencia atendida.";
+          setTimeout(() => (document.getElementById("alerta").style.display = "none"), 3000);
+        }
+      }, 50); // velocidad del movimiento
+    }
+  </script>
+</body>
+</html>
